@@ -1,0 +1,6 @@
+{
+  "name": "AgriTwin - Crop Digital Twin & Predictive Farming Platform",
+  "description": "Virtual 3D digital twin platform for real-time crop monitoring, predictive yield forecasting, IoT closed-loop automation, and agronomist decision support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
