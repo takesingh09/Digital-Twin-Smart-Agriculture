@@ -3,41 +3,18 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GreenhouseZone } from '../types/greenhouse';
-import { 
-  Compass, 
-  Eye, 
-  Sun, 
-  Moon,
-  Droplets, 
-  Thermometer, 
-  Radio, 
-  Wind,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  Play,
-  RotateCcw,
-  Sliders,
-  CheckCircle2,
-  Clock,
-  Zap,
-  Layers,
-  ArrowRight
-} from 'lucide-react';
+import { Sun, Play, Pause, RotateCcw } from 'lucide-react';
 
-export type GreenhouseOverlayMode = 'natural' | 'thermal' | 'humidity' | 'moisture' | 'sensors' | 'irrigation';
-export type GreenhouseRoofMode = 'translucent' | 'cutaway' | 'solid' | 'frame';
+export type GreenhouseOverlayMode = 'natural' | 'thermal' | 'humidity' | 'moisture';
+export type GreenhouseRoofMode = 'translucent' | 'cutaway' | 'solid';
 
 interface ThreeGreenhouseProps {
   zones: GreenhouseZone[];
   selectedZoneId: string;
   onSelectZone: (zoneId: string) => void;
   overlayMode: GreenhouseOverlayMode;
-  onChangeOverlayMode: (mode: GreenhouseOverlayMode) => void;
   roofMode: GreenhouseRoofMode;
   onChangeRoofMode: (mode: GreenhouseRoofMode) => void;
-  onTriggerActuator?: (zoneId: string, actuator: 'irrigation' | 'fan' | 'vent') => void;
 }
 
 export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
@@ -45,17 +22,18 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
   selectedZoneId,
   onSelectZone,
   overlayMode,
-  onChangeOverlayMode,
   roofMode,
   onChangeRoofMode,
-  onTriggerActuator,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
-  const [isControlsCollapsed, setIsControlsCollapsed] = useState<boolean>(false);
   const [cameraView, setCameraView] = useState<'overview' | 'gate' | 'inside' | 'tower' | 'nursery' | 'top'>('overview');
   const [timeOfDay, setTimeOfDay] = useState<number>(11.5); // 11:30 AM default
   const [isTimeLapsePlaying, setIsTimeLapsePlaying] = useState<boolean>(false);
+
+  const [unsupported, setUnsupported] = useState(false);
+  const currentZones = useRef(zones);
+  useEffect(() => { currentZones.current = zones; }, [zones]);
 
   // References for smooth animation & state synchronization
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -64,7 +42,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sunLightRef = useRef<THREE.DirectionalLight | null>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
-  const targetCameraPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-6, 30, -50));
+  const targetCameraPosRef = useRef<THREE.Vector3>(new THREE.Vector3(-36, 48, -61));
   const targetLookAtRef = useRef<THREE.Vector3>(new THREE.Vector3(2, 2.5, 2));
   const isTransitioningRef = useRef<boolean>(false);
 
@@ -102,7 +80,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
   // Handle camera presets
   const handleCameraPreset = (preset: typeof cameraView) => {
     if (preset === 'overview') {
-      setSmoothCamera(new THREE.Vector3(-6, 30, -50), new THREE.Vector3(2, 2.5, 2), 'overview');
+      setSmoothCamera(new THREE.Vector3(-36, 48, -61), new THREE.Vector3(2, 2.5, 2), 'overview');
     } else if (preset === 'gate') {
       setSmoothCamera(new THREE.Vector3(-20, 5, -38), new THREE.Vector3(-14, 3, -14), 'gate');
     } else if (preset === 'inside') {
@@ -142,7 +120,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
     // Detect software WebGL
     const isSoftwareGl = (() => {
       const gl = document.createElement('canvas').getContext('webgl2');
-      if (!gl) return true;
+      if (!gl) return null;
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
       const gpu = String(gl.getParameter(param));
@@ -150,6 +128,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
 
+    if (isSoftwareGl === null) { setUnsupported(true); return; }
     const width = container.clientWidth || 800;
     const height = container.clientHeight || 560;
 
@@ -161,7 +140,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
 
     // Camera
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.5, 300);
-    camera.position.set(-6, 30, -50);
+    camera.position.set(-36, 48, -61);
     cameraRef.current = camera;
 
     // WebGL Renderer
@@ -1155,6 +1134,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
           roughness: 0.2,
         })
       );
+      orb.name = 'status';
       beaconGroup.add(orb);
 
       // Pulsing Halo if Alert Active
@@ -1164,6 +1144,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
           new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
         );
         halo.rotation.x = -Math.PI / 2;
+        halo.name = 'warning';
         beaconGroup.add(halo);
       }
 
@@ -1273,7 +1254,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
 
       // Spin motorized exhaust fans on active bays
       fanBladesRef.current.forEach((bladeMesh, bayId) => {
-        const zone = zones.find(z => z.id === bayId);
+        const zone = currentZones.current.find(z => z.id === bayId);
         if (zone?.actuators.exhaustFanRunning) {
           bladeMesh.rotation.z += delta * 18;
         } else {
@@ -1323,7 +1304,17 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
       const zone = zones.find(z => z.id === zoneId);
       if (!zone) return;
 
+      const beacon = sensorBeaconsRef.current.get(zoneId);
+      const orb = beacon?.getObjectByName('status') as THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> | undefined;
+      const halo = beacon?.getObjectByName('warning');
+      const warning = zone.activeAlerts.length > 0;
+      if (halo) halo.visible = warning;
+      if (orb) {
+        orb.material.color.setHex(warning ? 0xf59e0b : 0x10b981);
+        orb.material.emissive.copy(orb.material.color);
+      }
       meshes.forEach((mesh) => {
+        if (mesh.material.userData.overlay) mesh.material.dispose();
         if (overlayMode === 'thermal') {
           // Color based on temperature: 21-25 nominal (emerald), 25-27 warm (amber), >27 hot (red), <21 cool (cyan)
           let thermalHex = 0x10b981;
@@ -1339,16 +1330,16 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
           });
         } else if (overlayMode === 'humidity') {
           // Color based on humidity: >75% alert (cyan/blue with high opacity), normal (green)
-          const humColor = zone.telemetry.humidityPct > 75 ? 0x06b6d4 : 0x10b981;
+          const humColor = zone.telemetry.humidityPct > zone.thresholds.humidityMax ? 0x06b6d4 : 0x10b981;
           mesh.material = new THREE.MeshStandardMaterial({
             color: humColor,
             transparent: true,
-            opacity: zone.telemetry.humidityPct > 75 ? 0.85 : 0.45,
+            opacity: zone.telemetry.humidityPct > zone.thresholds.humidityMax ? 0.85 : 0.45,
             roughness: 0.3,
           });
         } else if (overlayMode === 'moisture') {
           // Color based on soil moisture: <50% dry warning (amber/rose), >60% hydrated (emerald)
-          const moistColor = zone.telemetry.soilMoisturePct < 50 ? 0xf43f5e : 0x10b981;
+          const moistColor = zone.telemetry.soilMoisturePct < zone.thresholds.soilMoistureMin ? 0xf43f5e : 0x10b981;
           mesh.material = new THREE.MeshStandardMaterial({
             color: moistColor,
             transparent: true,
@@ -1376,6 +1367,7 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
             depthWrite: false,
           });
         }
+        mesh.material.userData.overlay = true;
       });
     });
   }, [overlayMode, roofMode, zones]);
@@ -1429,396 +1421,51 @@ export const ThreeGreenhouse: React.FC<ThreeGreenhouseProps> = ({
     return () => clearInterval(interval);
   }, [isTimeLapsePlaying]);
 
-  const selectedZone = zones.find(z => z.id === selectedZoneId) || zones[0];
-  const hoveredZone = hoveredZoneId ? zones.find(z => z.id === hoveredZoneId) : null;
+  const hover = zones.find(z => z.id === hoveredZoneId);
+  const legends = {
+    natural: 'Drag to orbit · Scroll to zoom · Select a bay',
+    thermal: 'Blue <21°C · Green 21–25°C · Amber >25°C · Red >27°C',
+    humidity: 'Blue above humidity limit · Green at or below',
+    moisture: 'Red below moisture minimum · Green at or above',
+  };
+  if (unsupported) return (
+    <p className="m-5 rounded-xl bg-slate-50 p-5 text-sm">
+      WebGL 2 is unavailable. Select a zone below to inspect its readings.
+    </p>
+  );
 
   return (
-    <div className="relative w-full h-[560px] sm:h-[620px] lg:h-[680px] bg-slate-900 rounded-3xl overflow-hidden shadow-xl border border-slate-200/80">
-      
-      {/* WebGL Canvas Container */}
-      <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-
-      {/* ================= TOP CONTROLS & HUD OVERLAYS ================= */}
-      {/* Top-Left: Digital Twin Title & Facility Synchronizer */}
-      <div className="absolute top-4 left-4 z-10 flex items-center gap-2 pointer-events-none">
-        <div className="bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-2.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <div>
-            <span className="text-xs font-black text-slate-900 tracking-tight block">
-              1:1 Physical Greenhouse Digital Twin
-            </span>
-            <span className="text-[10px] text-slate-500 font-medium">
-              Synchronized with 7 LoRaWAN Nodes (MQTT 38ms)
-            </span>
-          </div>
+    <>
+      <div className="relative h-[310px] sm:h-[410px] xl:h-[460px]">
+        <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing"/>
+        <div className="absolute inset-x-3 top-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <select aria-label="Camera" className="rounded-lg bg-white/95 p-2 shadow-sm" value={cameraView}
+            onChange={e => handleCameraPreset(e.target.value as typeof cameraView)}>
+            <option value="overview">Overview</option><option value="top">Top view</option>
+            <option value="inside">Inside zone</option><option value="gate">Entrance</option>
+            <option value="tower">Water tower</option><option value="nursery">Nursery</option>
+          </select>
+          <button aria-label="Reset camera" className="cursor-pointer rounded-lg bg-white/95 p-2 shadow-sm" onClick={() => handleCameraPreset('overview')}><RotateCcw size={15}/></button>
+          <select aria-label="Roof" className="ml-auto rounded-lg bg-white/95 p-2 shadow-sm" value={roofMode}
+            hidden={overlayMode !== 'natural'} onChange={e => onChangeRoofMode(e.target.value as GreenhouseRoofMode)}>
+            <option value="translucent">Glass roof</option><option value="cutaway">Cutaway</option><option value="solid">Solid roof</option>
+          </select>
         </div>
-      </div>
-
-      {/* Top-Right: Camera Navigation View Presets */}
-      <div className="absolute top-4 right-4 z-10 flex items-center gap-1 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl shadow-sm border border-slate-200">
-        <button
-          onClick={() => handleCameraPreset('overview')}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-            cameraView === 'overview' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-          title="Isometric Complex Aerial View"
-        >
-          <Compass size={13} />
-          <span>Overview</span>
-        </button>
-
-        <button
-          onClick={() => handleCameraPreset('gate')}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-            cameraView === 'gate' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-          title="Entrance Gate View"
-        >
-          <span>Gate View</span>
-        </button>
-
-        <button
-          onClick={() => handleCameraPreset('inside')}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 ${
-            cameraView === 'inside' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-          }`}
-          title="Walk Inside Aisle View"
-        >
-          <Eye size={13} />
-          <span>Walk-Inside</span>
-        </button>
-
-        <button
-          onClick={() => handleCameraPreset('tower')}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-            cameraView === 'tower' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-          title="Elevated Water Tower & Irrigation Manifold"
-        >
-          <span>Water Tower</span>
-        </button>
-
-        <button
-          onClick={() => handleCameraPreset('nursery')}
-          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-            cameraView === 'nursery' ? 'bg-lime-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-          title="Nursery Seedling Tables"
-        >
-          <span>Nursery</span>
-        </button>
-      </div>
-
-      {/* ================= IN-SCENE FLOATING 3D SENSOR BADGES ================= */}
-      {/* Hover Tooltip / Quick Telemetry Pill */}
-      {hoveredZone && (
-        <div className="absolute top-18 left-4 z-10 bg-slate-900/90 text-white px-3.5 py-2 rounded-xl shadow-lg border border-slate-700 pointer-events-none text-xs backdrop-blur-xs flex items-center gap-3 animate-fadeIn">
-          <div>
-            <span className="font-bold text-white block">{hoveredZone.name}</span>
-            <span className="text-[11px] text-slate-300">{hoveredZone.crop}</span>
-          </div>
-          <div className="flex items-center gap-2 pl-3 border-l border-slate-700 text-[11px]">
-            <span className="text-emerald-400 font-bold">{hoveredZone.telemetry.tempC}°C</span>
-            <span className="text-cyan-400 font-bold">{hoveredZone.telemetry.humidityPct}% RH</span>
-            <span className="text-amber-400 font-bold">{hoveredZone.telemetry.soilMoisturePct}% Moist</span>
-          </div>
-        </div>
-      )}
-
-      {/* ================= ACTIVE OVERLAY LEGEND ================= */}
-      {overlayMode !== 'natural' && (
-        <div className="absolute top-18 right-4 z-10 bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-md border border-slate-200 text-xs w-64 animate-fadeIn">
-          <div className="flex items-center justify-between font-extrabold text-slate-900 mb-1">
-            <span className="capitalize">{overlayMode} Heatmap Overlay</span>
-            <button
-              onClick={() => onChangeOverlayMode('natural')}
-              className="text-slate-400 hover:text-slate-700 text-[10px]"
-            >
-              Close
-            </button>
-          </div>
-
-          {overlayMode === 'thermal' && (
-            <div>
-              <p className="text-[10px] text-slate-500 mb-2">Microclimate temperature gradient from live canopy probes:</p>
-              <div className="h-2 rounded-full bg-gradient-to-r from-cyan-400 via-emerald-400 via-amber-400 to-rose-500 mb-1" />
-              <div className="flex justify-between text-[10px] text-slate-500 font-bold">
-                <span>&lt;21°C (Cool)</span>
-                <span>23°C (Nominal)</span>
-                <span>&gt;27°C (Hot)</span>
-              </div>
-            </div>
-          )}
-
-          {overlayMode === 'humidity' && (
-            <div>
-              <p className="text-[10px] text-slate-500 mb-2">Dew point & relative humidity saturation:</p>
-              <div className="h-2 rounded-full bg-gradient-to-r from-slate-200 via-emerald-400 to-cyan-500 mb-1" />
-              <div className="flex justify-between text-[10px] text-slate-500 font-bold">
-                <span>50% (Dry)</span>
-                <span>65% (Optimal)</span>
-                <span>79% (Dew Risk)</span>
-              </div>
-            </div>
-          )}
-
-          {overlayMode === 'moisture' && (
-            <div>
-              <p className="text-[10px] text-slate-500 mb-2">Substrate Volumetric Water Content (VWC):</p>
-              <div className="h-2 rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-500 mb-1" />
-              <div className="flex justify-between text-[10px] text-slate-500 font-bold">
-                <span>43% (Needs Drip)</span>
-                <span>60%</span>
-                <span>75% (Hydrated)</span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ================= FLOATING SELECTED ZONE TELEMETRY DRAWER ================= */}
-      <div className="absolute bottom-24 left-4 z-10 max-w-sm w-full bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-xl border border-slate-200">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2">
-            <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: selectedZone.color }} />
-            <h4 className="font-black text-slate-900 text-sm">{selectedZone.name}</h4>
-          </div>
-          <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
-            selectedZone.status === 'optimal' 
-              ? 'bg-emerald-100 text-emerald-800' 
-              : 'bg-amber-100 text-amber-800 animate-pulse'
-          }`}>
-            {selectedZone.status === 'optimal' ? '● Optimal' : '⚠️ Alert Active'}
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 text-center text-xs font-medium">
+          <span className="inline-block rounded-lg bg-emerald-950/85 px-3 py-2 text-white">
+            {hover ? hover.code + ' · ' + hover.crop + ' · ' + hover.telemetry.tempC + '°C' : legends[overlayMode]}
           </span>
         </div>
-
-        <p className="text-xs text-slate-600 font-medium mb-3">
-          {selectedZone.crop} • {selectedZone.cropStage}
-        </p>
-
-        {/* Real-Time Sensor Metrics */}
-        <div className="grid grid-cols-4 gap-2 text-center text-xs mb-3">
-          <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <span className="text-[10px] text-slate-500 block">Air Temp</span>
-            <span className="font-black text-slate-900 text-sm">{selectedZone.telemetry.tempC}°C</span>
-          </div>
-          <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <span className="text-[10px] text-slate-500 block">Humidity</span>
-            <span className={`font-black text-sm ${selectedZone.telemetry.humidityPct > 75 ? 'text-amber-600' : 'text-slate-900'}`}>
-              {selectedZone.telemetry.humidityPct}%
-            </span>
-          </div>
-          <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <span className="text-[10px] text-slate-500 block">Substrate</span>
-            <span className={`font-black text-sm ${selectedZone.telemetry.soilMoisturePct < 50 ? 'text-rose-600' : 'text-slate-900'}`}>
-              {selectedZone.telemetry.soilMoisturePct}%
-            </span>
-          </div>
-          <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
-            <span className="text-[10px] text-slate-500 block">Light PAR</span>
-            <span className="font-black text-emerald-700 text-sm">{selectedZone.telemetry.lightPar}</span>
-          </div>
-        </div>
-
-        {/* 1-Click Interactive Actuator Controls Directly on 3D Map */}
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-          {onTriggerActuator && (
-            <>
-              {selectedZone.id === 'bay-2' && (
-                <button
-                  onClick={() => onTriggerActuator('bay-2', 'irrigation')}
-                  className="w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <Play size={12} fill="white" />
-                  <span>Start 10m Pulse Drip</span>
-                </button>
-              )}
-
-              {selectedZone.id === 'bay-3' && (
-                <button
-                  onClick={() => onTriggerActuator('bay-3', 'fan')}
-                  className="w-full py-1.5 px-2 bg-cyan-700 hover:bg-cyan-800 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <Wind size={13} />
-                  <span>Purge Moisture with Fan</span>
-                </button>
-              )}
-
-              {selectedZone.id !== 'bay-2' && selectedZone.id !== 'bay-3' && (
-                <button
-                  onClick={() => onTriggerActuator(selectedZone.id, 'vent')}
-                  className="w-full py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow-xs"
-                >
-                  <Sliders size={12} />
-                  <span>Adjust Ridge Vents (50%)</span>
-                </button>
-              )}
-            </>
-          )}
-        </div>
       </div>
-
-      {/* ================= UNIFIED COLLAPSIBLE BOTTOM DOCK ================= */}
-      <div className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-20 transition-all duration-300 w-[96%] max-w-4xl ${
-        isControlsCollapsed ? 'translate-y-[85%]' : 'translate-y-0'
-      }`}>
-        {/* Toggle Collapse Pill */}
-        <div className="flex justify-center mb-1">
-          <button
-            onClick={() => setIsControlsCollapsed(!isControlsCollapsed)}
-            className="bg-slate-900/90 hover:bg-slate-900 text-white text-[11px] font-bold px-3.5 py-1 rounded-full shadow-md backdrop-blur-xs flex items-center gap-1.5 transition"
-          >
-            {isControlsCollapsed ? (
-              <>
-                <ChevronUp size={13} />
-                <span>Show 3D Twin Controls & Sun Slider</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown size={13} />
-                <span>Hide Controls</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Dock Bar */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3 shadow-xl border border-slate-200/90 space-y-2.5 text-xs">
-          
-          {/* Row 1: Bay Selector & Roof Mode */}
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            
-            {/* Bay Pills */}
-            <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                Bays:
-              </span>
-              {zones.map((zone) => (
-                <button
-                  key={zone.id}
-                  onClick={() => onSelectZone(zone.id)}
-                  className={`px-2.5 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
-                    selectedZoneId === zone.id
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: zone.color }} />
-                  <span>{zone.code}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Roof Mode Buttons */}
-            <div className="flex items-center gap-1 border-l border-slate-200 pl-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                Roof:
-              </span>
-              <button
-                onClick={() => onChangeRoofMode('translucent')}
-                className={`px-2.5 py-1 rounded-xl font-semibold transition ${
-                  roofMode === 'translucent' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Translucent Glass
-              </button>
-              <button
-                onClick={() => onChangeRoofMode('cutaway')}
-                className={`px-2.5 py-1 rounded-xl font-semibold transition ${
-                  roofMode === 'cutaway' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Cutaway Inside
-              </button>
-            </div>
-          </div>
-
-          {/* Row 2: Overlay Mode Toolbar & Daylight Sun Angle Slider */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-3">
-            
-            {/* Overlay Selector */}
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
-                Overlays:
-              </span>
-
-              <button
-                onClick={() => onChangeOverlayMode('natural')}
-                className={`px-2.5 py-1 rounded-xl font-bold text-xs transition ${
-                  overlayMode === 'natural' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                🏛️ 3D Replica
-              </button>
-
-              <button
-                onClick={() => onChangeOverlayMode('thermal')}
-                className={`px-2.5 py-1 rounded-xl font-bold text-xs transition flex items-center gap-1 ${
-                  overlayMode === 'thermal' ? 'bg-amber-600 text-white' : 'text-amber-700 bg-amber-50 hover:bg-amber-100'
-                }`}
-              >
-                <Thermometer size={12} />
-                <span>Thermal Heatmap</span>
-              </button>
-
-              <button
-                onClick={() => onChangeOverlayMode('moisture')}
-                className={`px-2.5 py-1 rounded-xl font-bold text-xs transition flex items-center gap-1 ${
-                  overlayMode === 'moisture' ? 'bg-emerald-600 text-white' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                }`}
-              >
-                <Droplets size={12} />
-                <span>Moisture Map</span>
-              </button>
-
-              <button
-                onClick={() => onChangeOverlayMode('humidity')}
-                className={`px-2.5 py-1 rounded-xl font-bold text-xs transition flex items-center gap-1 ${
-                  overlayMode === 'humidity' ? 'bg-cyan-600 text-white' : 'text-cyan-700 bg-cyan-50 hover:bg-cyan-100'
-                }`}
-              >
-                <Wind size={12} />
-                <span>Humidity Risk</span>
-              </button>
-            </div>
-
-            {/* Daylight Sun Simulator Slider */}
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
-              <button
-                onClick={() => setIsTimeLapsePlaying(!isTimeLapsePlaying)}
-                className={`p-1 rounded-lg text-xs transition ${
-                  isTimeLapsePlaying ? 'bg-amber-500 text-white' : 'text-slate-600 hover:bg-slate-200'
-                }`}
-                title={isTimeLapsePlaying ? 'Pause Time-lapse' : 'Play Solar Day Cycle'}
-              >
-                {isTimeLapsePlaying ? <Clock size={13} className="animate-spin" /> : <Play size={13} />}
-              </button>
-
-              <Sun size={13} className="text-amber-500 shrink-0" />
-              <span className="text-[11px] font-black text-slate-800 font-mono min-w-[55px]">
-                {Math.floor(timeOfDay).toString().padStart(2, '0')}:
-                {Math.round((timeOfDay % 1) * 60).toString().padStart(2, '0')} {timeOfDay >= 12 ? 'PM' : 'AM'}
-              </span>
-
-              <input
-                type="range"
-                min="6"
-                max="20"
-                step="0.5"
-                value={timeOfDay}
-                onChange={(e) => {
-                  setTimeOfDay(Number(e.target.value));
-                  setIsTimeLapsePlaying(false);
-                }}
-                className="w-24 sm:w-32 accent-amber-500 h-1.5 cursor-pointer"
-              />
-            </div>
-
-          </div>
-
-        </div>
+      <div className="flex items-center gap-3 px-4 py-3 text-xs font-semibold">
+        <Sun size={16} className="text-amber-600"/> Daylight
+        <input type="range" aria-label="Daylight hour" min="6" max="20" step="0.25" value={timeOfDay}
+          className="min-w-0 flex-1 accent-emerald-700" onChange={e => { setIsTimeLapsePlaying(false); setTimeOfDay(Number(e.target.value)); }}/>
+        <span className="tabular-nums">{String(Math.floor(timeOfDay)).padStart(2,'0')}:{String(timeOfDay % 1 * 60).padStart(2,'0')}</span>
+        <button className="cursor-pointer rounded-full bg-emerald-50 p-2 text-emerald-800" aria-label={isTimeLapsePlaying ? 'Pause daylight' : 'Play daylight'} onClick={() => setIsTimeLapsePlaying(!isTimeLapsePlaying)}>
+          {isTimeLapsePlaying ? <Pause size={15}/> : <Play size={15}/>}
+        </button>
       </div>
-
-    </div>
+    </>
   );
 };
