@@ -93,7 +93,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#f3f7f4] text-slate-900 flex flex-col font-sans">
       {/* Primary Top Header */}
       <Header
         activeTab={activeTab}
@@ -112,8 +112,6 @@ export default function App() {
             zones={zones}
             selectedZoneId={selectedZoneId}
             onSelectZone={setSelectedZoneId}
-            alerts={alerts}
-            onDismissAlert={handleDismissAlert}
             onTriggerActuator={handleTriggerActuator}
             onNavigateToTab={setActiveTab}
           />
@@ -158,7 +156,7 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span className="font-semibold text-slate-700">
-              {summary.name} • Physical Greenhouse Hardware Connected
+              {summary.name} • Simulation • Local session
             </span>
           </div>
 
